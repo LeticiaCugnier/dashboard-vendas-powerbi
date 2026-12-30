@@ -1,0 +1,60 @@
+// medidas.dax — medidas do Dashboard de Vendas (Power BI)
+// Cole cada medida em "Nova medida" no Power BI Desktop.
+// Pré-requisito: relacionamentos fato_vendas -> dim_produto, dim_cliente
+// e dim_calendario, e a dim_calendario marcada como tabela de datas
+// (coluna dim_calendario[data]) para as medidas de tempo funcionarem.
+
+// ---------------------------------------------------------- KPIs básicos
+
+// Faturamento total no contexto do visual (respeita filtros/segmentações)
+Faturamento =
+SUM ( fato_vendas[valor_total] )
+
+// Pedidos distintos (a fato tem uma linha por item, não por pedido)
+Pedidos =
+DISTINCTCOUNT ( fato_vendas[pedido_id] )
+
+// Ticket médio por pedido; DIVIDE evita erro de divisão por zero
+Ticket Médio =
+DIVIDE ( [Faturamento], [Pedidos] )
+
+// Unidades vendidas
+Itens Vendidos =
+SUM ( fato_vendas[quantidade] )
+
+// ---------------------------------------------------------- tempo (MoM/YTD)
+
+// Faturamento do mesmo período no mês anterior
+Faturamento Mês Anterior =
+CALCULATE (
+    [Faturamento],
+    DATEADD ( dim_calendario[data], -1, MONTH )
+)
+
+// Variação percentual mês a mês (formatar como % no visual)
+Variação MoM % =
+DIVIDE ( [Faturamento] - [Faturamento Mês Anterior], [Faturamento Mês Anterior] )
+
+// Acumulado do ano até a data do contexto (year-to-date)
+Faturamento Acumulado (YTD) =
+TOTALYTD ( [Faturamento], dim_calendario[data] )
+
+// ---------------------------------------------------------- participação
+
+// % que a categoria (ou produto) representa do faturamento total,
+// ignorando o filtro da própria categoria para o denominador
+% do Total por Categoria =
+DIVIDE (
+    [Faturamento],
+    CALCULATE ( [Faturamento], ALL ( dim_produto[categoria] ) )
+)
+
+// Nome do produto com maior faturamento no contexto
+Top Produto =
+VAR Ranking =
+    ADDCOLUMNS (
+        VALUES ( dim_produto[produto] ),
+        "@faturamento", [Faturamento]
+    )
+RETURN
+    MAXX ( TOPN ( 1, Ranking, [@faturamento], DESC ), dim_produto[produto] )
